@@ -1,49 +1,39 @@
-import fitz
+import pymupdf
 from pathlib import Path
 
 
-# Location of our PDF documents
 DOCUMENTS_DIR = Path("data/documents")
 
 
 def load_single_pdf(pdf_path):
-    """
-    Extract text from a single PDF.
-    Each page is stored separately with metadata.
-    """
 
     documents = []
 
     try:
-        pdf = fitz.open(pdf_path)
+        with pymupdf.open(pdf_path) as pdf:
 
-        print(f"Loading: {pdf_path.name}")
+            print(f"Loading: {pdf_path.name}")
 
-        for page_number, page in enumerate(pdf, start=1):
+            total_pages = len(pdf)
 
-            # Extract text from the current page
-            text = page.get_text("text", sort=True)
+            for page_number, page in enumerate(pdf, start=1):
 
-            text = text.strip()
+                text = page.get_text("text", sort=True).strip()
 
-            # Skip pages without extractable text
-            if not text:
-                print(f"Warning: Empty page {page_number}")
-                continue
+                if not text:
+                    print(f"Warning: Empty page {page_number}")
+                    continue
 
-            # Store text along with metadata
-            document = {
-                "text": text,
-                "metadata": {
-                    "source": pdf_path.name,
-                    "page": page_number,
-                    "total_pages": len(pdf)
+                document = {
+                    "text": text,
+                    "metadata": {
+                        "source": pdf_path.name,
+                        "page": page_number,
+                        "total_pages": total_pages
+                    }
                 }
-            }
 
-            documents.append(document)
-
-        pdf.close()
+                documents.append(document)
 
     except Exception as error:
         print(f"Error loading {pdf_path.name}: {error}")
@@ -55,7 +45,7 @@ def load_all_documents():
 
     all_documents = []
 
-    pdf_files = list(DOCUMENTS_DIR.glob("*.pdf"))
+    pdf_files = sorted(DOCUMENTS_DIR.glob("*.pdf"))
 
     if not pdf_files:
         print("No PDF documents found!")
@@ -66,5 +56,9 @@ def load_all_documents():
         documents = load_single_pdf(pdf_path)
 
         all_documents.extend(documents)
+
+        print(f"Extracted {len(documents)} pages.")
+
+    print("\nTotal pages extracted:", len(all_documents))
 
     return all_documents
