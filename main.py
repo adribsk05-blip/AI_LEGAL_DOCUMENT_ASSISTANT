@@ -1,41 +1,49 @@
 from src.document_loader import load_all_documents
 from src.text_chunker import chunk_documents
+from src.embeddings import generate_embeddings
 
 
 print("=== AI LEGAL DOCUMENT ASSISTANT ===")
 
-# Step 1: Load PDF documents
+
+# STEP 1: Load documents
 documents = load_all_documents()
 
-print("\nTotal pages extracted:", len(documents))
+print("\nTotal pages:", len(documents))
 
 
-# Step 2: Create chunks
+# STEP 2: Generate chunks
 chunks = chunk_documents(
     documents,
     chunk_size=400,
     overlap=80
 )
 
-print("Total chunks generated:", len(chunks))
+print("Total chunks:", len(chunks))
 
 
-# Step 3: Display a sample chunk
-if chunks:
+# STEP 3: Generate embeddings
+embedded_chunks = generate_embeddings(chunks)
 
-    print("\n=== SAMPLE CHUNK ===")
+print("Total embedded chunks:", len(embedded_chunks))
 
-    first_chunk = chunks[0]
 
-    print("Chunk ID:", first_chunk["id"])
-    print("Source:", first_chunk["metadata"]["source"])
-    print("Page range:",
-          first_chunk["metadata"]["page_start"],
-          "-",
-          first_chunk["metadata"]["page_end"])
+# STEP 4: Inspect one embedding
+if embedded_chunks:
 
-    print("\nChunk text:")
-    print(first_chunk["text"][:1000])
+    sample = embedded_chunks[0]
+
+    print("\n=== EMBEDDING DETAILS ===")
+
+    print("Chunk ID:", sample["id"])
+
+    print("Source:", sample["metadata"]["source"])
+
+    print("Embedding dimensions:", sample["embedding"].shape)
+
+    print("\nFirst 10 vector values:")
+
+    print(sample["embedding"][:10])
 
 else:
-    print("No chunks generated.")
+    print("No embeddings generated.")
