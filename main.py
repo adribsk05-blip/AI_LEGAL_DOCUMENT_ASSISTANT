@@ -1,22 +1,26 @@
 from src.document_loader import load_all_documents
 from src.text_chunker import chunk_documents
 from src.embeddings import generate_embeddings
+from src.vector_store import (
+    store_embeddings,
+    get_collection_count
+)
 
 
 print("=== AI LEGAL DOCUMENT ASSISTANT ===")
 
 
-# STEP 1: Load documents
+# STEP 1: Load PDFs
 documents = load_all_documents()
 
 print("\nTotal pages:", len(documents))
 
 
-# STEP 2: Generate chunks
+# STEP 2: Create chunks
 chunks = chunk_documents(
     documents,
-    chunk_size=400,
-    overlap=80
+    chunk_size=120,
+    overlap=25
 )
 
 print("Total chunks:", len(chunks))
@@ -28,22 +32,13 @@ embedded_chunks = generate_embeddings(chunks)
 print("Total embedded chunks:", len(embedded_chunks))
 
 
-# STEP 4: Inspect one embedding
-if embedded_chunks:
+# STEP 4: Store in ChromaDB
+store_embeddings(embedded_chunks)
 
-    sample = embedded_chunks[0]
 
-    print("\n=== EMBEDDING DETAILS ===")
+# STEP 5: Verify database
+print("\n=== VECTOR DATABASE DETAILS ===")
 
-    print("Chunk ID:", sample["id"])
+print("Collection count:", get_collection_count())
 
-    print("Source:", sample["metadata"]["source"])
-
-    print("Embedding dimensions:", sample["embedding"].shape)
-
-    print("\nFirst 10 vector values:")
-
-    print(sample["embedding"][:10])
-
-else:
-    print("No embeddings generated.")
+print("\nData ingestion completed!")
