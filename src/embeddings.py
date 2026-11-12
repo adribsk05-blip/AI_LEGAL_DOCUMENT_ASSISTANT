@@ -38,3 +38,18 @@ def generate_embeddings(chunks):
         })
 
     return embedded_chunks
+
+
+def generate_query_embedding(query):
+    """
+    Convert a user's question into an embedding.
+    Uses the same model as document embeddings.
+    """
+
+    embedding = model.encode(
+        query,
+        convert_to_numpy=True,
+        normalize_embeddings=True
+    )
+
+    return embedding.tolist()
