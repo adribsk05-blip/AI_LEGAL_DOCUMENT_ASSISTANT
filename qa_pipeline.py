@@ -36,13 +36,13 @@ while True:
     # This is useful for learning — it makes the RAG pipeline transparent.
     print(f"Found {len(retrieved_chunks)} relevant chunks:")
 
-    for i, chunk in enumerate(retrieved_chunks, start=1):
-        source = chunk["metadata"]["source"]
-        page_start = chunk["metadata"]["page_start"]
-        page_end = chunk["metadata"]["page_end"]
-        # Distance is the cosine distance: closer to 0 = more similar
-        distance = round(chunk["distance"], 4)
-        print(f"  {i}. {source} (pages {page_start}-{page_end}) — distance: {distance}")
+    # for i, chunk in enumerate(retrieved_chunks, start=1):
+    #     source = chunk["metadata"]["source"]
+    #     page_start = chunk["metadata"]["page_start"]
+    #     page_end = chunk["metadata"]["page_end"]
+    #     # Distance is the cosine distance: closer to 0 = more similar
+    #     distance = round(chunk["distance"], 4)
+    #     print(f"  {i}. {source} (pages {page_start}-{page_end}) — distance: {distance}")
 
     # -------------------------------------------------------------------------
     # STEP 2: Generate — pass the chunks + question to Gemini for an answer
