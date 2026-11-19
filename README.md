@@ -1,120 +1,179 @@
 # AI Legal Document Assistant
 
-A retrieval-augmented generation (RAG) assistant for Indian legal documents. It ingests PDF statutes, chunks and embeds them, stores them in a local vector database, and retrieves the most relevant provisions for a user's question.
+A retrieval-augmented generation (RAG) assistant for Indian legal documents. It ingests PDF statutes, splits them into chunks, embeds those chunks locally, stores them in a persistent vector database, and answers natural-language questions using only the retrieved provisions.
 
-The project is built incrementally as a learning exercise. Document ingestion and semantic retrieval are complete; Gemini-based answer generation is the next phase.
+The current corpus covers the Companies Act 2013, the Central Goods and Services Tax Act 2017, and the Motor Vehicles Act 1988.
 
-## Features
+## Status
 
-- Loads PDFs page by page with source and page metadata
-- Splits documents into overlapping word-based chunks
-- Generates 384-dimensional embeddings with `sentence-transformers/all-MiniLM-L6-v2`
-- Stores embeddings persistently in ChromaDB using cosine similarity
-- Semantic search over legal provisions with source and page references
-- Interactive command-line search tool
+End-to-end pipeline complete: ingestion, semantic retrieval, and Gemini-generated answers with source citations. There is no API or web interface yet — every entry point is a command-line script.
 
-## How It Works
+## How it works
 
 ```
-PDF documents
-    -> document_loader.py   (extract text + page metadata)
-    -> text_chunker.py      (split into overlapping chunks)
-    -> embeddings.py        (encode chunks as vectors)
-    -> vector_store.py      (persist in ChromaDB)
-    -> retriever.py         (embed question, query top-k chunks)
-    -> generator.py         (planned: Gemini answers from retrieved context)
+data/documents/*.pdf
+        │
+        ▼
+src/document_loader.py     extract text per page (+ source, page number)
+        │
+        ▼
+src/text_chunker.py        word-based overlapping chunks (+ page range)
+        │
+        ▼
+src/embeddings.py          encode to 384-dim normalized vectors
+        │
+        ▼
+src/vector_store.py        upsert into ChromaDB at ./chroma_db
+        │
+        ▼
+src/retriever.py           embed question, fetch top-k nearest chunks
+        │
+        ▼
+src/generator.py           prompt Gemini with the excerpts, return cited answer
 ```
 
-## Project Structure
+## Project structure
 
 ```
 AI_LEGAT_DOCUMENT_ASSISTANT/
-├── data/documents/          # Source PDFs (Companies Act, CGST Act, Motor Vehicles Act)
-├── chroma_db/               # Persistent ChromaDB storage
+├── data/documents/          # Source PDFs
+├── chroma_db/               # Persistent ChromaDB storage (committed)
+├── docs/
+│   └── ARCHITECTURE.md      # Module-level technical reference
 ├── src/
-│   ├── document_loader.py   # PDF text extraction
+│   ├── document_loader.py   # PDF text extraction, page metadata
 │   ├── text_chunker.py      # Word-based chunking with overlap
-│   ├── embeddings.py        # SentenceTransformer embedding model
-│   ├── vector_store.py      # ChromaDB collection and storage
-│   └── retriever.py         # Semantic search
-├── main.py                  # Ingestion pipeline
-├── search_test.py           # Interactive retrieval demo
+│   ├── embeddings.py        # SentenceTransformer model + encoding
+│   ├── vector_store.py      # ChromaDB client, collection, upserts
+│   ├── retriever.py         # Semantic search over the collection
+│   └── generator.py         # Gemini prompt construction and calls
+├── main.py                  # Ingestion pipeline (run first)
+├── search_test.py           # Retrieval-only interactive search
+├── qa_pipeline.py           # Full RAG question answering
 ├── requirements.txt
-├── .env.example             # Environment variable template
+├── .env.example
 └── README.md
 ```
 
 ## Requirements
 
-- Python 3.10+
-- The dependencies in `requirements.txt`
+- Python 3.10 or newer (last run on 3.14)
+- Dependencies in `requirements.txt`
+- A Gemini API key from https://aistudio.google.com/apikey
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
+The first ingestion run downloads the `all-MiniLM-L6-v2` model from Hugging Face, so it needs network access.
 
 ## Setup
 
-Place PDF documents in `data/documents/`.
-
-For the upcoming Gemini generation phase, create a local environment file:
-
 ```bash
-cp .env.example .env
+python -m venv .venv
 ```
 
-Set your Gemini API key in `.env`:
+Activate it:
+
+```bash
+# Windows (PowerShell)
+.venv\Scripts\Activate.ps1
+
+# macOS / Linux
+source .venv/bin/activate
+```
+
+Install dependencies and configure the key:
+
+```bash
+pip install -r requirements.txt
+cp .env.example .env      # Windows: copy .env.example .env
+```
+
+Then set your key in `.env`:
 
 ```
 GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
-Create a key at https://aistudio.google.com/apikey. The real `.env` is excluded by `.gitignore`; never commit it.
+`.env` is gitignored. Do not commit it.
 
 ## Usage
 
 ### 1. Ingest documents
 
+Put PDFs in `data/documents/`, then:
+
 ```bash
 python main.py
 ```
 
-This loads every PDF, creates chunks (`chunk_size=120`, `overlap=25` in `main.py`), generates embeddings, and upserts them into the `indian_legal_documents` collection. Re-running the pipeline updates existing chunk IDs.
+This loads every PDF, chunks it with `chunk_size=120` and `overlap=25`, embeds the chunks, and upserts them into the `indian_legal_documents` collection. It prints the final record count.
 
-### 2. Search documents
+**Only needed when the corpus or chunk settings change.** Chunk IDs are sequential (`chunk_1`, `chunk_2`, …), so adding or removing a PDF shifts every later ID. Before re-ingesting a changed corpus, delete `chroma_db/` to avoid stale records:
+
+```bash
+rm -rf chroma_db          # Windows: Remove-Item -Recurse -Force chroma_db
+```
+
+### 2. Search without generating an answer
 
 ```bash
 python search_test.py
 ```
 
-Enter a legal question and the tool prints the top 3 matching chunks with their source file, page range, cosine distance, and text.
+Prints the top 3 chunks with chunk ID, source file, page range, cosine distance, and the first 700 characters of text. Enter `exit` to quit.
+
+### 3. Ask questions (RAG)
+
+```bash
+python qa_pipeline.py
+```
+
+Retrieves the top 3 chunks, sends them to Gemini with a prompt that restricts the answer to those excerpts, and prints the answer with source and page references. Enter `exit` to quit.
 
 ## Configuration
 
 | Setting | Value | Location |
 |---|---|---|
 | Embedding model | `sentence-transformers/all-MiniLM-L6-v2` | `src/embeddings.py` |
+| LLM | `gemini-3.5-flash-lite` | `src/generator.py` |
 | Vector database | ChromaDB, persistent at `./chroma_db` | `src/vector_store.py` |
 | Collection | `indian_legal_documents` | `src/vector_store.py` |
-| Similarity | Cosine | `src/vector_store.py` |
+| Similarity metric | Cosine | `src/vector_store.py` |
+| Upsert batch size | 100 | `src/vector_store.py` |
 | Chunk size / overlap | 120 / 25 words | `main.py` |
-| Retrieval depth | `top_k=3` by default | `src/retriever.py` |
+| Retrieval depth | `top_k=3` | `qa_pipeline.py`, `search_test.py` |
 
-If you change the chunk size or embedding model, re-run `python main.py` so stored vectors stay consistent.
+Chunk metadata stored per record: `source` (PDF filename), `page_start`, `page_end`.
+
+If you change the chunk size, overlap, or embedding model, delete `chroma_db/` and re-run `python main.py`. Stored vectors are only comparable when they come from the same model, and old chunk boundaries become invalid.
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| `KeyError: 'GEMINI_API_KEY'` | `.env` missing or the key is unset. Copy `.env.example` to `.env`. |
+| `Vector database is empty!` | Run `python main.py` before searching. |
+| `No PDF documents found!` | `data/documents/` has no `.pdf` files, or you are running from another directory. |
+| Answers cite the wrong page | Chunks span page boundaries; `page_start`–`page_end` is the range the chunk touches, not a single page. See `docs/ARCHITECTURE.md`. |
+| Stale or duplicated results | Re-ingested without clearing `chroma_db/`. Delete it and re-run ingestion. |
 
 ## Roadmap
 
-- [x] Phase 1-4: PDF loading, chunking, embeddings, vector storage
-- [x] Phase 5-6: Semantic retrieval and search interface
-- [ ] Phase 7: Connect Gemini with RAG
-  - Build a numbered context from retrieved chunks
-  - Prompt Gemini to answer strictly from the provided excerpts
-  - Return answers with source names and page references
-  - Refuse questions not covered by the documents
-- [ ] Phase 8: API/UI, conversation memory, evaluation set
+- [x] PDF loading with page metadata
+- [x] Word-based chunking with overlap
+- [x] Local embeddings
+- [x] Persistent vector storage
+- [x] Semantic retrieval
+- [x] Retrieval-only search tool
+- [x] Gemini answer generation with citations
+- [ ] Stable content-hashed chunk IDs
+- [ ] Reranking before generation
+- [ ] API or web UI
+- [ ] Conversation memory
+- [ ] Evaluation set and automated tests
+
+## Documentation
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the module reference, data contracts between stages, design decisions, and known limitations.
 
 ## Disclaimer
 
-This project is for educational purposes. It is not a substitute for professional legal advice.
+For educational purposes only. It is not a substitute for professional legal advice, and generated answers can be wrong even when sources are cited. Always verify against the official statute text.
